@@ -146,7 +146,7 @@ fitnesses = output_dictionary_τ["fitness"];
 A_σ = output_dictionary_τ["σ"];
 #md ## ω grid, 1D array size (nω)
 ωs_out = output_dictionary_τ["ωs"];
-#md ## zeroth moment: For fermions it is G(0) + G(β) which should = 1.0. Float64s
+#md ## Zeroth moment and standard error, one value per fitness target. For fermions, the expected moment is G(0) + G(β) = 1.0.
 zeroth_calc = output_dictionary_τ["zeroth_moment"];
 zeroth_σ = output_dictionary_τ["zeroth_moment_σ"];
 #md ## Number of average generations to converge, Float64
