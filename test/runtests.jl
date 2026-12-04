@@ -2,6 +2,7 @@ using SmoQyDEAC
 using Test
 using Random
 using Statistics
+using LinearAlgebra
 
 
 @testset "SmoQyDEAC.jl" begin
@@ -102,11 +103,12 @@ end
         covariance_fit = DEAC_Cov(
             observed, [1.0 0.0; 0.0 1.0], 1.0, grid, ωs, "frequency_fermionic",
             2, 1, output, nothing; fitness=1e-12, number_of_generations=1,
-            find_fitness_floor=true, keep_bin_data=false,
+            find_fitness_floor=true, keep_bin_data=false, svd_acceleration=false,
         )
         @test only(covariance_fit["fitness"]) > 0
         @test isfinite(only(covariance_fit["zeroth_moment_σ"]))
         @test !haskey(covariance_fit, "bin_data")
+        @test !covariance_fit["svd_enabled"]
 
         # The samples and their mean lie in the same complex covariance mode.
         samples = ComplexF64[0 0; 2 2im; 3 3im; -1 -1im]
@@ -118,9 +120,10 @@ end
         @test projected_kernel[:,1] ≈ projected_avg
         binned_fit = DEAC_Binned(
             repeat(samples, 3, 1), 1.0, grid, ωs, "frequency_fermionic", 2, 1,
-            output, nothing; fitness=1e10, number_of_generations=1,
+            output, nothing; fitness=1e10, number_of_generations=1, svd_max_rank=1,
         )
         @test all(isfinite, binned_fit["A"])
+        @test binned_fit["fitness_rank"] == binned_fit["svd_max_rank"] == 1
         @test_throws ArgumentError DEAC_Binned(
             ones(10, 2), 1.0, grid, ωs, "frequency_fermionic", 2, 1,
             output, nothing; number_of_generations=1,
@@ -148,10 +151,12 @@ end
         resumed = DEAC_Std(
             observed, errors, 1.0, grid, ωs, "frequency_bosonic_symmetric",
             2, 1, output, checkpoint; fitness=1e10, number_of_generations=1,
-            autoresume_from_checkpoint=true,
+            autoresume_from_checkpoint=true, svd_acceleration=false,
         )
         @test resumed["bin_data"][:,1,1] == fill(42.0, 3)
         @test isfile(output)
         @test !isfile(checkpoint)
     end
 end
+
+include("svd_tests.jl")

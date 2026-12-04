@@ -74,7 +74,8 @@ function GEMM!(C,A,B,use_SIMD)
 end
 
 # Calculate binned data and save to a checkpoint
-function bin_results!(bin_data,calculated_zeroth_moment,run_data,weight_data,curbin,ω_weights,Greens_tuple,fitness,seed_vec,generations,params)
+function bin_results!(bin_data,calculated_zeroth_moment,run_data,weight_data,curbin,ω_weights,Greens_tuple,fitness,seed_vec,generations,params;
+                      fit_config, fit_diagnostics)
     for fit_idx ∈ 1:size(fitness,1)
         bin_data[:,curbin,fit_idx] = run_data[:,curbin,fit_idx] ./  sum(weight_data[curbin,fit_idx])
         calculated_zeroth_moment[1,curbin,fit_idx] = dot(ω_weights, @view bin_data[:,curbin,fit_idx])
@@ -88,7 +89,8 @@ function bin_results!(bin_data,calculated_zeroth_moment,run_data,weight_data,cur
     end    
     
     if params.checkpoint_file !== nothing && curbin != params.num_bins
-        save_checkpoint(bin_data,generations,curbin,params,Greens_tuple,calculated_zeroth_moment,fitness,seed_vec)
+        save_checkpoint(bin_data,generations,curbin,params,Greens_tuple,calculated_zeroth_moment,fitness,seed_vec;
+                        fit_config, fit_diagnostics)
     end
     
     println("Finished bin ",curbin," of ",params.num_bins)

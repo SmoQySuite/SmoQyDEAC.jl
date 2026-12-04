@@ -33,7 +33,15 @@ DEAC_Cov
 DEAC_Std
 ```
 
-Pass `nothing` as the `checkpoint_file` argument to disable checkpoint saves and autoresume. The final result is still saved to `output_file`. When using checkpoints, choose a separate path from `output_file`.
+Pass `nothing` as `checkpoint_file` to disable checkpoint saves and autoresume. When using checkpoints, choose a separate path from `output_file`. Pass `nothing` as `output_file` to return results without writing the output dictionary.
+
+## Kernel SVD acceleration
+
+`DEAC_Std`, `DEAC_Binned`, and `DEAC_Cov` use a truncated SVD of the weighted kernel by default. This reduces the number of rows scored per generation while leaving the frequency grid and mutation callback unchanged. Initial and final populations and qualifying target hits are checked against the full weighted objective. Truncation can still change which genomes are selected during evolution. Set `svd_acceleration=false` to use the full weighted objective throughout, or `svd_rtol=0.0` to keep all thin singular modes up to `svd_max_rank`.
+
+`svd_fallback=:never` keeps the initial rank. When a reduced score suggests a target was reached but full scoring disagrees, `:adaptive` can expand past `svd_max_rank`, `:full` switches to the full kernel, and `:error` stops the run. With `:never`, `svd_error_bound=true` screens intermediate target checks using a conservative bound. `svd_discarded_correction=true` adds the squared norm of the omitted data projection to the reduced score. The optional fitness-floor search always uses the full kernel.
+
+The result dictionary reports the initial `fitness_rank`, `full_fitness_rows`, `singular_values`, per-run `final_fitness_ranks` (run × bin), `success_fraction` by target, `svd_rank_expansions`, and `full_fallback_runs`. SVD settings and diagnostics are preserved in new checkpoints. Checkpoints created before SVD can resume with `svd_acceleration=false`. Their completed runs have unknown ranks (reported as zero) and are excluded from the success fraction.
 
 To add additional mutations to the base DEAC algorithm you utilize the ```user_mutation!``` functionality. ```user_mutation!``` is a user defined function which takes three (3) parameters, ```(population_new, population_old, rng)```. The result in ```population_new``` is treated as a new trial population, and if the fitness improves for a population, the trial population is stored.
 

@@ -32,7 +32,8 @@ function delete_checkpoint(params::DEACParameters)
 end # delete_checkpoint()
 
 # Save a checkpoint file
-function save_checkpoint(bin_data, generations, bin_num, params::DEACParameters,G_tuple,zeroth_momentum::AbstractArray,fitness,seed_vec)
+function save_checkpoint(bin_data, generations, bin_num, params::DEACParameters,G_tuple,zeroth_momentum::AbstractArray,fitness,seed_vec;
+                         fit_config=nothing, fit_diagnostics=nothing)
     file = params.checkpoint_file
     file === nothing && return nothing
     seeds = filter(x->x≠0,seed_vec)
@@ -46,11 +47,15 @@ function save_checkpoint(bin_data, generations, bin_num, params::DEACParameters,
         "fitness" => fitness,
         "seeds" => seeds
     )
+    if fit_config !== nothing
+        chk_data["fit_config"] = fit_config
+        chk_data["fit_diagnostics"] = fit_diagnostics
+    end
     FileIO.save(file,chk_data)
 end # save_checkpoint()
 
 function validate_checkpoint_path(output_file, checkpoint_file)
-    checkpoint_file === nothing && return nothing
+    (output_file === nothing || checkpoint_file === nothing) && return nothing
     output_path = abspath(output_file)
     checkpoint_path = abspath(checkpoint_file)
     same_path = output_path == checkpoint_path ||

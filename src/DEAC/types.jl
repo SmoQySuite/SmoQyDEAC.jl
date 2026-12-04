@@ -32,7 +32,7 @@ mutable struct DEACParameters <: Comparable
     input_grid::Vector{Float64}
     out_ωs::Vector{Float64}
     kernel_type::String
-    output_file::String
+    output_file::Union{String,Nothing}
     checkpoint_file::Union{String,Nothing}
     num_bins::Int64
     runs_per_bin::Int64
