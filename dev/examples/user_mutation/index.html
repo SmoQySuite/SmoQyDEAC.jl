@@ -51,13 +51,24 @@ end</code></pre><pre class="documenter-example-output"><code class="nohighlight 
     find_fitness_floor = false,
     number_of_generations = 10000,
     verbose = true
-)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Dict{String, Any} with 9 entries:
-  &quot;full_eigenvalues&quot; =&gt; [3.97047e-23, 3.47538e-11, 3.84e-11, 4.52247e-11, 5.692…
-  &quot;runtime&quot;          =&gt; 4.38296
-  &quot;zeroth_moment&quot;    =&gt; [0.999636]
-  &quot;avg_generations&quot;  =&gt; 10000.0
-  &quot;σ&quot;                =&gt; [0.0442793; 0.00141147; … ; 0.00250078; 0.019747;;]
-  &quot;ωs&quot;               =&gt; [-10.0, -9.95, -9.9, -9.85, -9.8, -9.75, -9.7, -9.65, -…
-  &quot;zeroth_moment_σ&quot;  =&gt; [0.000281776]
-  &quot;A&quot;                =&gt; [-0.146336; 0.0333945; … ; 0.0313421; -0.123677;;]
-  &quot;fitness&quot;          =&gt; [1.0]</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../SmoQyDQMC/">« Example 2: Load from SmoQyDQMC v1.x and run SmoQyDEAC</a><a class="docs-footer-nextpage" href="../../derivations/">Derivations »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 4 December 2026 15:38">Friday 4 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Dict{String, Any} with 29 entries:
+  &quot;full_eigenvalues&quot;          =&gt; [6.61744e-24, 3.47538e-11, 3.84e-11, 4.52247e-…
+  &quot;svd_discarded_correction&quot;  =&gt; true
+  &quot;σ&quot;                         =&gt; [0.00596154; 0.022056; … ; 0.00169979; 0.01789…
+  &quot;fitness&quot;                   =&gt; [1.0]
+  &quot;svd_enabled&quot;               =&gt; true
+  &quot;discarded_singular_value&quot;  =&gt; 1.4377e-5
+  &quot;avg_generations_by_target&quot; =&gt; [10000.0]
+  &quot;zeroth_moment&quot;             =&gt; [0.999747]
+  &quot;success_fraction&quot;          =&gt; [0.0]
+  &quot;discarded_noise_constant&quot;  =&gt; 0.551566
+  &quot;full_fallback_runs&quot;        =&gt; 0
+  &quot;svd_rtol&quot;                  =&gt; 1.0e-8
+  &quot;discarded_data_norm&quot;       =&gt; 0.742675
+  &quot;svd_rank_expansions&quot;       =&gt; 0
+  &quot;svd_preprocessing_seconds&quot; =&gt; 0.000675349
+  &quot;svd_fallback&quot;              =&gt; :never
+  &quot;svd_error_bound&quot;           =&gt; true
+  &quot;ωs&quot;                        =&gt; [-10.0, -9.95, -9.9, -9.85, -9.8, -9.75, -9.7,…
+  &quot;svd_max_rank&quot;              =&gt; 9223372036854775807
+  ⋮                           =&gt; ⋮</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../SmoQyDQMC/">« Example 2: Load from SmoQyDQMC v1.x and run SmoQyDEAC</a><a class="docs-footer-nextpage" href="../../derivations/">Derivations »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 4 December 2026 16:00">Friday 4 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

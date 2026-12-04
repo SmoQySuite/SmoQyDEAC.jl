@@ -94,18 +94,27 @@ output_dictionary_ωₙ_std = DEAC_Std(
     find_fitness_floor = false,
     number_of_generations = 20000,
     verbose = true
-)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Dict{String, Any} with 11 entries:
-  &quot;full_eigenvalues&quot;  =&gt; nothing
-  &quot;σ&quot;                 =&gt; [0.0402979; 0.000231023; … ; 0.00041003; 0.0240007;;]
-  &quot;fitness&quot;           =&gt; [1.0]
-  &quot;zeroth_moment&quot;     =&gt; [1.01623]
-  &quot;bin_data&quot;          =&gt; [0.000389681 0.0809855; 0.000767596 0.00030555; … ; 0.…
-  &quot;ωs&quot;                =&gt; [-10.0, -9.95, -9.9, -9.85, -9.8, -9.75, -9.7, -9.65, …
-  &quot;A&quot;                 =&gt; [0.0406876; 0.000536573; … ; 0.000616376; 0.0240629;;]
-  &quot;runtime&quot;           =&gt; 5.33159
-  &quot;avg_generations&quot;   =&gt; 12714.5
-  &quot;zeroth_moment_σ&quot;   =&gt; [0.00141915]
-  &quot;bin_zeroth_moment&quot; =&gt; [1.01765 1.01481;;;]</code></pre><p>Accessing output</p><pre><code class="language-julia hljs"># Spectral function, 2D array size (nω,nFitness)
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Dict{String, Any} with 31 entries:
+  &quot;full_eigenvalues&quot;          =&gt; nothing
+  &quot;svd_discarded_correction&quot;  =&gt; true
+  &quot;σ&quot;                         =&gt; [0.0397514; 0.000208704; … ; 7.10812e-5; 0.024…
+  &quot;fitness&quot;                   =&gt; [1.0]
+  &quot;svd_enabled&quot;               =&gt; true
+  &quot;discarded_singular_value&quot;  =&gt; 4.9887e-7
+  &quot;avg_generations_by_target&quot; =&gt; [12714.5]
+  &quot;zeroth_moment&quot;             =&gt; [1.01623]
+  &quot;success_fraction&quot;          =&gt; [1.0]
+  &quot;discarded_noise_constant&quot;  =&gt; 0.00276964
+  &quot;full_fallback_runs&quot;        =&gt; 0
+  &quot;svd_rtol&quot;                  =&gt; 1.0e-8
+  &quot;discarded_data_norm&quot;       =&gt; 0.0526274
+  &quot;svd_rank_expansions&quot;       =&gt; 0
+  &quot;bin_data&quot;                  =&gt; [0.0802365 0.000733693; 0.000745389 0.00032798…
+  &quot;svd_preprocessing_seconds&quot; =&gt; 0.0268422
+  &quot;svd_fallback&quot;              =&gt; :never
+  &quot;svd_error_bound&quot;           =&gt; true
+  &quot;ωs&quot;                        =&gt; [-10.0, -9.95, -9.9, -9.85, -9.8, -9.75, -9.7,…
+  ⋮                           =&gt; ⋮</code></pre><p>Accessing output</p><pre><code class="language-julia hljs"># Spectral function, 2D array size (nω,nFitness)
 # nFitness is the number of fitnesses you set. In this case, 1
 A = output_dictionary_τ[&quot;A&quot;];
 fitnesses = output_dictionary_τ[&quot;fitness&quot;];
@@ -127,15 +136,24 @@ bin_zeroth = output_dictionary_τ[&quot;bin_zeroth_moment&quot;];
 # are dropped since not all correlation function inputs are linearly independent
 full_eigenvalues = output_dictionary_τ[&quot;full_eigenvalues&quot;];</code></pre><p>The dictionary will automatically be saved</p><pre><code class="language-julia hljs"># Example of loading the data from the jld2
 test_dictionary = FileIO.load(output_file)
-# This is identical to output_dictionary_ωₙ_std</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Dict{String, Any} with 11 entries:
-  &quot;full_eigenvalues&quot;  =&gt; nothing
-  &quot;σ&quot;                 =&gt; [0.0402979; 0.000231023; … ; 0.00041003; 0.0240007;;]
-  &quot;fitness&quot;           =&gt; [1.0]
-  &quot;zeroth_moment&quot;     =&gt; [1.01623]
-  &quot;bin_data&quot;          =&gt; [0.000389681 0.0809855; 0.000767596 0.00030555; … ; 0.…
-  &quot;ωs&quot;                =&gt; [-10.0, -9.95, -9.9, -9.85, -9.8, -9.75, -9.7, -9.65, …
-  &quot;A&quot;                 =&gt; [0.0406876; 0.000536573; … ; 0.000616376; 0.0240629;;]
-  &quot;runtime&quot;           =&gt; 5.33159
-  &quot;avg_generations&quot;   =&gt; 12714.5
-  &quot;zeroth_moment_σ&quot;   =&gt; [0.00141915]
-  &quot;bin_zeroth_moment&quot; =&gt; [1.01765 1.01481;;;]</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../../">« Home</a><a class="docs-footer-nextpage" href="../SmoQyDQMC/">Example 2: Load from SmoQyDQMC v1.x and run SmoQyDEAC »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 4 December 2026 15:38">Friday 4 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+# This is identical to output_dictionary_ωₙ_std</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Dict{String, Any} with 31 entries:
+  &quot;full_eigenvalues&quot;          =&gt; nothing
+  &quot;svd_discarded_correction&quot;  =&gt; true
+  &quot;σ&quot;                         =&gt; [0.0397514; 0.000208704; … ; 7.10812e-5; 0.024…
+  &quot;fitness&quot;                   =&gt; [1.0]
+  &quot;svd_enabled&quot;               =&gt; true
+  &quot;discarded_singular_value&quot;  =&gt; 4.9887e-7
+  &quot;avg_generations_by_target&quot; =&gt; [12714.5]
+  &quot;zeroth_moment&quot;             =&gt; [1.01623]
+  &quot;success_fraction&quot;          =&gt; [1.0]
+  &quot;discarded_noise_constant&quot;  =&gt; 0.00276964
+  &quot;full_fallback_runs&quot;        =&gt; 0
+  &quot;svd_rtol&quot;                  =&gt; 1.0e-8
+  &quot;discarded_data_norm&quot;       =&gt; 0.0526274
+  &quot;svd_rank_expansions&quot;       =&gt; 0
+  &quot;bin_data&quot;                  =&gt; [0.0802365 0.000733693; 0.000745389 0.00032798…
+  &quot;svd_preprocessing_seconds&quot; =&gt; 0.0268422
+  &quot;svd_fallback&quot;              =&gt; :never
+  &quot;svd_error_bound&quot;           =&gt; true
+  &quot;ωs&quot;                        =&gt; [-10.0, -9.95, -9.9, -9.85, -9.8, -9.75, -9.7,…
+  ⋮                           =&gt; ⋮</code></pre><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../../">« Home</a><a class="docs-footer-nextpage" href="../SmoQyDQMC/">Example 2: Load from SmoQyDQMC v1.x and run SmoQyDEAC »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 4 December 2026 16:00">Friday 4 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
