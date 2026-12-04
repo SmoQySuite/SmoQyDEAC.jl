@@ -75,22 +75,22 @@ end
 
 # Calculate binned data and save to a checkpoint
 function bin_results!(bin_data,calculated_zeroth_moment,run_data,weight_data,curbin,ω_weights,Greens_tuple,fitness,seed_vec,generations,params;
-                      fit_config, fit_diagnostics)
+                      fit_config, fit_diagnostics, output_scale, genome_bins)
     for fit_idx ∈ 1:size(fitness,1)
-        bin_data[:,curbin,fit_idx] = run_data[:,curbin,fit_idx] ./  sum(weight_data[curbin,fit_idx])
-        calculated_zeroth_moment[1,curbin,fit_idx] = dot(ω_weights, @view bin_data[:,curbin,fit_idx])
-    
-        # Bosonic time kernels steal a factor of ω from the spectral function.
-        # Multiply it back in if needed
-    
-        if  occursin("bosonic",params.kernel_type) && (params.kernel_type != "time_bosonic_symmetric_w")
-            bin_data[:,curbin,fit_idx] = @. 0.5 * bin_data[:,curbin,fit_idx] * (1- exp(-params.β * params.out_ωs))
+        spectrum = view(bin_data, :, curbin, fit_idx)
+        spectrum .= view(run_data, :, curbin, fit_idx) ./ weight_data[curbin,fit_idx]
+        calculated_zeroth_moment[1,curbin,fit_idx] = dot(ω_weights, spectrum)
+        if genome_bins !== nothing
+            genome_bins[:,curbin,fit_idx] .= spectrum
+        end
+        if output_scale !== nothing
+            spectrum .*= output_scale
         end
     end    
     
     if params.checkpoint_file !== nothing && curbin != params.num_bins
         save_checkpoint(bin_data,generations,curbin,params,Greens_tuple,calculated_zeroth_moment,fitness,seed_vec;
-                        fit_config, fit_diagnostics)
+                        fit_config, fit_diagnostics, genome_bins)
     end
     
     println("Finished bin ",curbin," of ",params.num_bins)

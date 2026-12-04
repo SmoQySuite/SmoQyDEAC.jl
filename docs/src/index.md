@@ -16,66 +16,186 @@ pkg> add SmoQyDEAC
 
 # Running SmoQyDEAC
 
-SmoQyDEAC has a simple API with three callable functions: `DEAC_Binned` for binned data, `DEAC_Cov` for mean data with a covariance matrix, and `DEAC_Std` for mean data with standard errors.
+Choose the entry point that matches the uncertainty information you have. All three return a `Dict{String,Any}` with one spectrum per requested fitness target.
 
 ## API
-- [`DEAC_Binned`](@ref)
-- [`DEAC_Cov`](@ref)
-- [`DEAC_Std`](@ref)
 
-```@docs
-DEAC_Binned
-```
-```@docs
-DEAC_Cov
-```
-```@docs
-DEAC_Std
+### Binned measurements
+
+Use [`DEAC_Binned`](@ref) when you have the original correlation bins. Pass an `AbstractMatrix` with **bins in rows** and imaginary-time or Matsubara points in columns. The function estimates the correlation mean and its covariance.
+
+```julia
+DEAC_Binned(correlation_function, β, input_grid, out_ωs, kernel_type,
+            num_bins, runs_per_bin, output_file, checkpoint_file;
+            bootstrap_bins=0, eigenvalue_ratio_min=1e-8, kwargs...)
 ```
 
-Pass `nothing` as `checkpoint_file` to disable checkpoint saves and autoresume. When using checkpoints, choose a separate path from `output_file`. Pass `nothing` as `output_file` to return results without writing the output dictionary.
+| Keyword | Effect |
+| :-- | :-- |
+| `bootstrap_bins=0` | Bootstrap is automatic if there are fewer than five times as many input bins as grid points. A positive value requests bootstrap explicitly. When enabled, the number of resampled means is the larger of this value and five times the input-grid length. |
+| `eigenvalue_ratio_min=1e-8` | Keep covariance eigenmodes whose eigenvalues exceed this fraction of the largest eigenvalue. |
+
+The input bins are distinct from `num_bins`, which controls how the continuation's independent optimization runs are grouped.
+
+### Mean with covariance
+
+Use [`DEAC_Cov`](@ref) when you have the correlation mean and the covariance **of that mean**. Pass the mean as an `AbstractVector` and the covariance as an `AbstractMatrix` with shape `length(input_grid) × length(input_grid)`. The covariance must be symmetric for real data or Hermitian for complex data. If you estimated covariance across independent raw bins, divide it by the number of bins before passing it here.
+
+```julia
+DEAC_Cov(correlation_function, covariance_matrix, β, input_grid, out_ωs,
+         kernel_type, num_bins, runs_per_bin, output_file, checkpoint_file;
+         eigenvalue_ratio_min=1e-8, kwargs...)
+```
+
+The fit uses covariance eigenmodes with eigenvalues strictly greater than `eigenvalue_ratio_min * maximum(eigenvalues)`. The cutoff must be in `[0, 1)`, and the fit needs at least one retained positive mode.
+
+### Mean with standard errors
+
+Use [`DEAC_Std`](@ref) when only pointwise standard errors are available. Pass the correlation mean and its standard errors as `AbstractVector` values, each with one entry per input-grid point. Errors must be finite and nonzero. The fit uses `abs2(error)` as the variance and assumes the errors are independent.
+
+```julia
+DEAC_Std(correlation_function, correlation_function_error, β, input_grid,
+         out_ωs, kernel_type, num_bins, runs_per_bin, output_file,
+         checkpoint_file; kwargs...)
+```
+
+### Shared arguments and execution settings
+
+| Positional argument | Meaning |
+| :-- | :-- |
+| `β::Float64` | Positive inverse temperature. |
+| `input_grid::Vector{Float64}` | Imaginary times for a time kernel or Matsubara frequencies for a frequency kernel, in the same order as the data. |
+| `out_ωs::Vector{Float64}` | Real-frequency bin centers. Supply at least two strictly increasing values. Nonuniform spacing is supported. Interior quadrature weights are half the distance between the two neighboring centers. At the endpoints, the weight equals the adjacent spacing. |
+| `kernel_type::String` | An exact name from the kernel table below. |
+| `num_bins::Int64`, `runs_per_bin::Int64` | Number of output bins (at least two) and independent runs per bin (at least one). The optimizer runs their product in total. |
+| `output_file::Union{String,Nothing}` | Result path, typically ending in `.jld2`. Pass `nothing` to return results in memory. |
+| `checkpoint_file::Union{String,Nothing}` | Checkpoint path. Pass `nothing` to disable checkpoint I/O. Supply both positional path arguments even when using `nothing`. If both are paths, they must identify different files. |
+
+| Keyword | Default | Meaning |
+| :-- | :-- | :-- |
+| `fitness` | `1.0` | Positive scalar or mutable vector of targets. A supplied vector is sorted in place in descending order. Pass a copy if you need its original order. |
+| `number_of_generations` | `20_000` | Maximum generations per run. The starting population is generation zero. |
+| `population_size` | `8` for `DEAC_Std`, `20` otherwise | Number of candidate spectra per run, at least six. |
+| `base_seed` | `8675309` | Positive base seed for the independent optimization runs. |
+| `find_fitness_floor` | `false` | Run a preliminary full-kernel search, remove targets below the estimated floor, and include the floor as a target. |
+| `autoresume_from_checkpoint` | `false` | Resume at the next completed-bin boundary when a matching checkpoint exists. Has no effect when `checkpoint_file=nothing`. |
+| `keep_bin_data` | `true` | Include the full per-bin spectra and legacy per-bin zeroth moments in the result. |
+| `verbose` | `false` | Print per-run progress. With moments enabled, also print the separate fitness contributions and a moment summary. |
+| `user_mutation!` | `nothing` | Optional callback `(population_new, population_old, rng)`. Fill the trial matrix; it is not prepopulated with a copy of the current population. Both matrices have shape `(nω, population_size)` in the internal genome representation. Trials are scored with the current objective, including any moment penalties. |
+
+The advanced evolution keywords are `crossover_probability=0.9`, `self_adapting_crossover_probability=0.1`, `differential_weight=0.9`, and `self_adapting_differential_weight_probability=0.1`. All four must be strictly between zero and one. `self_adapting_differential_weight=0.9` is accepted and validated for compatibility; the current update rule draws replacement differential weights as `2 * rand(rng)`.
+
+Without moment constraints, each target is measured against `χ²_G / (2 * N_G)`, where `N_G` is the number of retained covariance modes or, for `DEAC_Std`, the number of input points. Runs are averaged within each output bin with inverse-fitness weights. The result then averages the bin spectra equally.
+
+The package saves a checkpoint after each completed bin except the last. A successful continuation removes its checkpoint. Incompatible parameters, SVD settings, or moment constraints raise `ArgumentError` on resume. Checkpoints from before SVD can resume with `svd_acceleration=false`; ranks and success counters for runs finished before those diagnostics were introduced are unavailable.
 
 ## Kernel SVD acceleration
 
-`DEAC_Std`, `DEAC_Binned`, and `DEAC_Cov` use a truncated SVD of the weighted kernel by default. This reduces the number of rows scored per generation while leaving the frequency grid and mutation callback unchanged. Initial and final populations and qualifying target hits are checked against the full weighted objective. Truncation can still change which genomes are selected during evolution. Set `svd_acceleration=false` to use the full weighted objective throughout, or `svd_rtol=0.0` to keep all thin singular modes up to `svd_max_rank`.
+SVD acceleration is enabled by default for all three entry points. It compresses the covariance-weighted correlation kernel, leaving the real-frequency grid and the genome representation unchanged. The initial population, final population, and eligible intermediate target hits are checked against the full objective. Truncation can change which candidates are selected during evolution.
 
-`svd_fallback=:never` keeps the initial rank. When a reduced score suggests a target was reached but full scoring disagrees, `:adaptive` can expand past `svd_max_rank`, `:full` switches to the full kernel, and `:error` stops the run. With `:never`, `svd_error_bound=true` screens intermediate target checks using a conservative bound. `svd_discarded_correction=true` adds the squared norm of the omitted data projection to the reduced score. The optional fitness-floor search always uses the full kernel.
+| Keyword | Default | Meaning |
+| :-- | :-- | :-- |
+| `svd_acceleration` | `true` | Set to `false` to use the full weighted kernel for all scores. |
+| `svd_rtol` | `1e-8` | Relative cutoff in `[0, 1)`. Keep singular values above this fraction of the largest singular value, with at least one retained mode. Use `0.0` to retain all thin SVD modes up to the rank cap. |
+| `svd_max_rank` | `typemax(Int)` | Positive integer cap on the initial number of retained singular modes. |
+| `svd_fallback` | `:never` | On a reduced fit that appears to meet a target but fails full verification, `:never` keeps the rank, `:adaptive` increases it up to the full thin rank even beyond the initial cap, `:full` switches to the uncompressed kernel, and `:error` throws. |
+| `svd_discarded_correction` | `true` | Include the squared norm of the discarded data projection as a constant in the reduced score. |
+| `svd_error_bound` | `true` | With `:never`, use a conservative correlation truncation bound to screen intermediate full-fitness checks. |
 
-The result dictionary reports the initial `fitness_rank`, `full_fitness_rows`, `singular_values`, per-run `final_fitness_ranks` (run × bin), `success_fraction` by target, `svd_rank_expansions`, and `full_fallback_runs`. SVD settings and diagnostics are preserved in new checkpoints. Checkpoints created before SVD can resume with `svd_acceleration=false`. Their completed runs have unknown ranks (reported as zero) and are excluded from the success fraction.
+## Spectral moment constraints
 
-To add additional mutations to the base DEAC algorithm you utilize the ```user_mutation!``` functionality. ```user_mutation!``` is a user defined function which takes three (3) parameters, ```(population_new, population_old, rng)```. The result in ```population_new``` is treated as a new trial population, and if the fitness improves for a population, the trial population is stored.
+Pass `moments=[(order=1, value=-0.5, error=0.02)]` to any entry point. The penalty is the squared standardized residual of a moment of the returned spectrum. Smaller errors give the moment more influence. Use `nothing` (the default) or an empty vector for the original objective. Orders are integers with finite coefficients; negative orders require a grid that excludes zero. Targets must be finite, and errors must be finite and strictly positive.
 
-```population_new``` and ```population_old``` are of the shape ```[1:nω, 1:population_size]```. Note, there is no guarantee that ```population_new``` is a copy of ```population_old```, so the user should update the entire array. See `Example 3: User Mutation` for an example implementation.
+The combined fitness is `(χ²_G + χ²_M) / (2 * (N_G + N_M))`. `N_G` is the number of retained covariance modes, or the number of input points for `DEAC_Std`. A complex mode counts once and contributes its squared modulus. `N_M` is the number of supplied moments. Each moment adds an exact row after SVD, so the retained SVD rank does not enter this normalization. Full verification, fitness-floor search, and the weights used to average runs use the same objective.
 
-## Output
+Moment targets must use the spectral representation of the returned `A`, including the bosonic conversion described below. The time-domain normalization already present in the algorithm still applies. In particular, a time-fermionic zeroth-moment penalty cannot change a mass that the normalization fixes.
 
-### Default Keys
-All API functions return a ```Dict{String,Any}``` object as well as save that dictionary to the location specified in the parameter ```output_file```. The dictionary has the following keys
-- `A`: 2D array of shape (n$\omega$,nFitness), where nFitness is the number of fitness targets in the run. 
-- `fitness`: 1D array with all fitnesses associated with the run in descending order
-- `σ`: The calculated standard error for the run. NOTE: DEAC is non-ergodic, so this does not correspond actual error bars!
-- `ωs`: The $\omega$ values corresponding to the first dimenson of `A`.
-- `avg_generations`: number of generations to reach lowest target fitness
-- `runtime`: Total run time in seconds
-- `zeroth_moment`: 1D array of the calculated zeroth moments for the reported range of `$\omega$s` for each fitness
-- `zeroth_moment_σ`: Standard error for `zeroth_moment`.
-- `full_eigenvalues`: Only pertinent for binned data. When finding the eigenbasis for the covariance matrix near-zero eigenvalues may arise due to linear correlations in your data. Those below the value eigenvalue_ratio_min*maximum(eigenvalues) will be ignored and their eigenvectors not used.
+The supplied moment errors are treated as independent Gaussian standard deviations and as independent of the correlation measurements. Moments estimated from the same DQMC configurations can violate these assumptions and double-count information. Tiny errors, inconsistent targets, or an insufficient frequency range can prevent convergence or distort the spectrum.
 
-### Bin data
-If `keep_bin_data==true` then the following keys are also in the output dictionary
-- `bin_data`: 3D array of size (n$\omega$,nBins,nFitness) with data from each bin.
-- `bin_zeroth_moment`: Same as `zeroth_moment` but on a bin by bin basis.
+### Working example
 
-## Kernels
-The following are the supported kernels
-- `time_fermionic`$=\frac{e^{-\tau\omega}}{1+e^{-\beta\omega}}$
-- `time_bosonic`$=\frac{e^{-\tau\omega}}{1-e^{-\beta\omega}}$
-- `time_bosonic_symmetric`$=\frac{1}{2}\frac{e^{-\tau\omega}+e^{-(\beta-\tau)\omega}}{1-e^{-\beta\omega}}$
-- `time_bosonic_symmetric_w`$=\frac{\omega}{2}\frac{e^{-\tau\omega}+e^{-(\beta-\tau)\omega}}{1-e^{-\beta\omega}}$
-- `time_bosonic_no_bose_einstein`$=e^{-\tau\omega}+e^{-(\beta-\tau)\omega}$
-- `frequency_fermionic`$=\frac{1}{i\omega_n-\omega}$
-- `frequency_bosonic`$=\frac{1}{i\omega_n-\omega}$
-- `frequency_bosonic_symmetric`$=\frac{2 \omega}{\omega_n^2+\omega^2}$
+This example uses the same synthetic data with each uncertainty interface. Only the binned example adds moment constraints.
+
+```julia
+using SmoQyDEAC, Random, Statistics
+
+β = 1.0
+τ = collect(range(0.0, β; length=11))
+ω = collect(range(-12.0, 12.0; length=121))
+μ, s = -0.5, sqrt(3.75)
+A = @. exp(-0.5 * ((ω - μ) / s)^2) / (sqrt(2π) * s)
+Δω = ω[2] - ω[1]
+K = [Δω / (exp(w * t) + exp(-w * (β - t))) for t in τ, w in ω]
+rng = Xoshiro(42)
+bins = reshape(K * A, 1, :) .+ 0.04 .* randn(rng, 80, length(τ))
+n_samples = size(bins, 1)
+g = vec(mean(bins; dims=1))
+C_mean = cov(bins; dims=1) / n_samples
+g_error = sqrt.([C_mean[i, i] for i in eachindex(g)])
+common = (β, τ, ω, "time_fermionic", 3, 4, nothing, nothing)
+
+binned = DEAC_Binned(bins, common...;
+    moments=[(order=1, value=-0.5, error=0.02),
+             (order=2, value=4.0, error=0.05)],
+    svd_acceleration=true, svd_rtol=1e-8, svd_fallback=:never,
+    number_of_generations=1_000)
+from_cov = DEAC_Cov(g, C_mean, common...; number_of_generations=1_000)
+from_std = DEAC_Std(g, g_error, common...; number_of_generations=1_000)
+```
+
+## Result dictionary
+
+All three entry points return these keys. Array dimensions use the frequency, output-bin, and fitness-target order indicated below. Fitness-target columns follow `result["fitness"]` in descending order.
+
+| Keys | Meaning |
+| :-- | :-- |
+| `A`, `σ` | Averaged spectra and optimizer standard errors, both `(nω, nfitness)`. The errors describe variation across optimization bins, not physical measurement uncertainty. |
+| `ωs`, `fitness` | Real-frequency grid and effective target vector, including changes from the optional fitness-floor search. |
+| `avg_generations`, `avg_generations_by_target` | Mean generations for the strictest target and for each target, respectively. Runs that miss a target contribute the generation limit. |
+| `success_fraction` | Share of runs with recorded diagnostics that reached each target under full-fitness verification. |
+| `zeroth_moment`, `zeroth_moment_by_target`, `zeroth_moment_σ` | Legacy zeroth moments and optimizer standard errors by target. These are computed on the internal genome before bosonic output conversion. For the quadrature of the returned spectrum, supply an order-zero constraint and read `moment_values`. |
+| `full_eigenvalues` | Covariance eigenvalues before filtering for `DEAC_Binned` and `DEAC_Cov`. `nothing` for `DEAC_Std`. |
+| `runtime`, `svd_preprocessing_seconds` | Production optimization and fitness preprocessing times, respectively, in seconds. |
+| `svd_enabled`, `svd_rtol`, `svd_max_rank`, `svd_fallback`, `svd_discarded_correction`, `svd_error_bound` | Effective SVD settings. `svd_enabled` reports the input keyword `svd_acceleration`. |
+| `singular_values`, `fitness_rank`, `full_fitness_rows` | Correlation singular values, initial correlation rank, and full correlation row count. Complex data can require two real rows per covariance mode. These counts exclude exact moment rows. With SVD disabled, the singular value vector is empty and the two row counts agree. |
+| `discarded_singular_value`, `discarded_data_norm`, `discarded_noise_constant`, `orthogonal_residual` | Initial truncation diagnostics for the weighted correlation kernel and data. The orthogonal residual and discarded noise constant are squared-score contributions. |
+| `svd_rank_expansions`, `full_fallback_runs`, `final_fitness_ranks` | Total adaptive expansions, number of runs that switched to the uncompressed kernel, and final correlation rank per run and bin. The rank matrix has shape `(runs_per_bin, num_bins)`; zero indicates missing historical diagnostics. |
+
+When `keep_bin_data=true`, `bin_data` has shape `(nω, num_bins, nfitness)` and contains the physical output spectrum in each bin. `bin_zeroth_moment` has shape `(1, num_bins, nfitness)` and contains the legacy genome moments before output conversion.
+
+With nonempty `moments`, the following keys are present even when `keep_bin_data=false`.
+
+| Keys | Shape and meaning |
+| :-- | :-- |
+| `moment_orders`, `moment_targets`, `moment_errors` | Vectors in the supplied moment order. `moment_errors` holds the input measurement errors. |
+| `moment_values`, `moment_residuals`, `moment_standardized_residuals` | Matrices `(nmoments, nfitness)` of reconstructed physical moments, reconstructed minus target, and residual divided by input error. |
+| `moment_bin_values`, `moment_bin_errors` | Per-bin physical moments `(nmoments, num_bins, nfitness)` and optimizer standard errors across bins `(nmoments, nfitness)`. |
+| `moment_fitness`, `correlation_fitness`, `total_fitness` | One normalized score of each kind per averaged spectrum. The total is the sum of its two components. These are scores of the averaged spectrum, which generally differ from averages of individual run scores. The correlation score uses the average internal genome to retain information at frequencies where the bosonic conversion is zero. |
+
+## Kernels and spectral conventions
+
+The table gives the implemented kernel acting on the **internal genome**, before multiplication by the real-frequency quadrature weights. Let `u = exp(-τω) + exp(-(β-τ)ω)` and let `ν` be the supplied Matsubara frequency.
+
+| Kernel name | Kernel formula |
+| :-- | :-- |
+| `time_fermionic` | `1 / (exp(τω) + exp(-(β-τ)ω))` |
+| `time_bosonic` | `exp(-τω)` |
+| `time_bosonic_symmetric` | `u` |
+| `time_bosonic_symmetric_w` | `c * u * ω / (1 - exp(-βω))`, with `c=1/2` when the final time exceeds `β/2`, and `1/4` otherwise. The thermal factor tends to `1/β` at zero. |
+| `time_bosonic_no_bose_einstein` | `c * u`, with `c=1` when the final time exceeds `β/2`, and `1/2` otherwise. |
+| `frequency_fermionic` | `-1 / (im*ν - ω)` |
+| `frequency_bosonic` | `ω / (im*ν - ω)`, with `-1` at `ν=ω=0`. |
+| `frequency_bosonic_symmetric` | `2ω² / (ν² + ω²)`, with `2` at `ν=ω=0`. |
+
+For fermionic kernels and `time_bosonic_symmetric_w`, the returned `A` is in the genome representation. For every other bosonic kernel, the package historically multiplies the genome by `(1 - exp(-βω))/2`, which is zero at `ω=0`. This conversion also applies to the frequency-bosonic kernels and `time_bosonic_no_bose_einstein`, despite their different kernel factors. Convert moment targets defined in another bosonic convention before fitting.
+
+## Julia help entries
+
+```@docs
+DEAC_Binned
+DEAC_Cov
+DEAC_Std
+```
 
 # Multithreading
 SmoQyDEAC utilizes Julia's `Threads.@threads` multithreading capability. To take advantage of this run your code using 
@@ -86,7 +206,6 @@ SmoQyDEAC utilizes Julia's `Threads.@threads` multithreading capability. To take
 
 - You will likely never need to adjust any of the Optional Algorithm Arguments from the default. Many are merely initial values and will be updated stochastically early and often in the code.
 - The DEAC algorithm can have edge effects where it places spectral weight on the first or last ω point. This occurs when there is spectral weight just outside of your range of ωs. The solution is simply expanding the range of your output energies.
-- For bosonic correlations SmoQyDEAC returns the spectral function, e.g. $\mathcal{A}(\omega)$ not $\frac{\mathcal{A}(\omega)}{\omega}$ as some MaxEnt codes do.
 - Different simulation codes may report correlation functions slightly differently. E.g. for [`SmoQyDQMC`](https://github.com/SmoQySuite/SmoQyDQMC.jl) `phonon_greens` $=\langle X(\tau)X(0)\rangle$ not the actual phonon green's function of $-2\Omega_0\langle X(\tau)X(0)\rangle$. While the negative sign will cancel out by our choice of Kernel, you may need to postprocess the spectral function you recover. In this case $\mathcal{A}\rightarrow \dfrac{\mathcal{A}}{2\Omega_0}$. 
 
 ## Funding

@@ -1,81 +1,15 @@
-@doc raw"""
-    DEAC_Std(correlation_function::AbstractVector,
-         correlation_function_error::AbstractVector,
-         β::Float64,
-         input_grid::Vector{Float64},
-         out_ωs::Vector{Float64},
-         kernel_type::String,
-         num_bins::Int64,
-         runs_per_bin::Int64,
-         output_file::Union{String,Nothing},
-         checkpoint_file::Union{String,Nothing};
+"""
+    DEAC_Std(correlation_function, correlation_function_error, β, input_grid,
+             out_ωs, kernel_type, num_bins, runs_per_bin, output_file,
+             checkpoint_file; kwargs...)
 
-         find_fitness_floor::Bool=true
-         population_size::Int64=8,
-         base_seed::Integer=8675309,
-         number_of_generations::Int64=20_000,
-         keep_bin_data=true,
-         autoresume_from_checkpoint=false,
-         verbose::Bool=false,
-         
-         fitness = 1.0,
-         crossover_probability::Float64 = 0.9,
-         self_adapting_crossover_probability::Float64 = 0.1,
-         differential_weight::Float64 = 0.9,
-         self_adapting_differential_weight_probability::Float64 = 0.1,
-         self_adapting_differential_weight::Float64 = 0.9,
-         user_mutation! = nothing 
-         )
-    
-Runs the DEAC algorithm on data passed in `correlation_function` using $\Chi^2$ fitting from the error passed in by `correlation_function_error`.
-# Arguments
-- `correlation_function::AbstractVector`: Input data in τ/ωₙ space 
-- `correlation_function_error::AbstractVector`: Error associated with input data
-- `β::Float64`: Inverse temperature
-- `input_grid::Vector{Float64}`: Evenly spaced values in τ from 0 to β, including end points or ωₙ
-- `out_ωs::Vector{Float64}`: Strictly increasing energies for AC output
-- `kernel_type::String`: See below for allowable kernels
-- `num_bins::Int64`: Bins to generate
-- `runs_per_bin::Int64`: Number of runs per bin for statistics
-- `output_file::Union{String,Nothing}`: Output path (JLD2 recommended), or `nothing` to return results in memory only.
-- `checkpoint_file::Union{String,Nothing}`: Path to a checkpoint file (JLD2 recommended). Pass `nothing` to disable checkpointing and autoresume.
+Continue a correlation mean with pointwise standard errors and diagonal
+inverse-variance weighting. Both vectors must match the input grid.
+The default population size is 8.
 
-# Optional Arguments
-- `find_fitness_floor::Bool = false`: Find a reasonable floor for fitness and append that value to target fitnesses.
-- `population_size::Int64 = 8`: DEAC population size. Must be ≥ 6
-- `base_seed::Int64 = 8675309`: Seed
-- `number_of_generations::Int64 = 100000`: Maximum number of mutation loops
-- `keep_bin_data::Bool = true`: Save binned data or not
-- `autoresume_from_checkpoint::Bool = false`: Resume from checkpoint if possible
-- `verbose::Bool = false`: Print stats per run
-- `fitness = 1.0`: single value or an array of values for χ² fitting
-
-# Optional algorithm arguments
-- `crossover_probability::Float64 = 0.9`: Starting likelihood of crossover
-- `self_adapting_crossover_probability::Float64 = 0.1`: Chance of crossover probability changing
-- `differential_weight::Float64 = 0.9`: Weight for second and third mutable indices
-- `self_adapting_differential_weight_probability::Float64 = 0.1`: Likelihood of SAD changing
-- `self_adapting_differential_weight::Float64 = 0.9`: SAD
-- `user_mutation! = nothing`: User passed function to add additional mutation to each iteration. See below for more information
-
-Each run will use its own seed. E.g. if you run 10 bins with 100 runs per bin, you will use seeds `base_seed:base_seed+999`. 
-You may increment your base seed by 1000, use another output file name, and generate more statistics later.
-
-# Output
-SmoQyDEAC will save a dictionary to the file name passed via the `output_file` argument. The same dictionary will be returned by the function.
-
-# Checkpointing
-SmoQyDEAC will periodically save a file named according to the parameter passed in`checkpoint_file`. JLD2 format is recommended, e.g. a file with the .jld2 extension. After completing every bin this file will be saved.
-After the last bin is finished the file will be deleted. When `autoresume_from_checkpoint=true` SmoQyDEAC will attempt to resume from the checkpoint. 
-Mismatched checkpoint settings raise an `ArgumentError`.
-
-Kernel SVD keywords are available on all three entry points:
-- `svd_acceleration = true`: Compress the weighted kernel for population scoring.
-- `svd_rtol = 1e-8`: Relative singular-value cutoff. Use `0.0` to retain every thin mode up to the rank cap.
-- `svd_max_rank = typemax(Int)`: Initial cap on retained modes.
-- `svd_fallback = :never`: On a false target hit, keep the rank, expand it (`:adaptive`), switch to full scoring (`:full`), or throw (`:error`).
-- `svd_discarded_correction = true`: Include the discarded data projection as a constant in the reduced score.
-- `svd_error_bound = true`: Under `:never`, use a conservative bound to screen intermediate full-fitness checks.
+Pass `nothing` for either file path to disable that file. Kernel SVD is enabled
+by default. Pass `moments=[(order=1, value=-0.5, error=0.02)]` to add a soft
+constraint on the returned spectrum. Returns a `Dict{String,Any}`.
 """
 function DEAC_Std(correlation_function::AbstractVector,
                   correlation_function_error::AbstractVector,
@@ -108,6 +42,7 @@ function DEAC_Std(correlation_function::AbstractVector,
                   svd_fallback::Symbol=:never,
                   svd_discarded_correction::Bool=true,
                   svd_error_bound::Bool=true,
+                  moments=nothing,
                 )
     ngrid = length(input_grid)
     length(correlation_function) == ngrid || throw(DimensionMismatch(
@@ -139,88 +74,24 @@ function DEAC_Std(correlation_function::AbstractVector,
         fitness;
         svd=svd_options(svd_acceleration, svd_rtol, svd_max_rank, svd_fallback,
                         svd_discarded_correction, svd_error_bound),
+        moments,
     )
 end # DEAC_Std
 
 
-@doc raw"""
-    DEAC_Binned(correlation_function::AbstractMatrix,
-         β::Float64,
-         input_grid::Vector{Float64},
-         out_ωs::Vector{Float64},
-         kernel_type::String,
-         num_bins::Int64,
-         runs_per_bin::Int64,
-         output_file::Union{String,Nothing},
-         checkpoint_file::Union{String,Nothing};
+"""
+    DEAC_Binned(correlation_function, β, input_grid, out_ωs, kernel_type,
+                num_bins, runs_per_bin, output_file, checkpoint_file;
+                bootstrap_bins=0, eigenvalue_ratio_min=1e-8, kwargs...)
 
-         find_fitness_floor::Bool = false,
-         population_size::Int64 = 8,
-         base_seed::Integer = 8675309,
-         number_of_generations::Int64 = 20_000,
-         keep_bin_data = true,
-         autoresume_from_checkpoint = false,
-         verbose::Bool = false,
-         fitness = 1.0,
-         
-         crossover_probability::Float64 = 0.9,
-         self_adapting_crossover_probability::Float64 = 0.1,
-         differential_weight::Float64 = 0.9,
-         self_adapting_differential_weight_probability::Float64 = 0.1,
-         self_adapting_differential_weight::Float64 = 0.9,
-         user_mutation! = nothing,
-         eigenvalue_ratio_min::Float64 = 1e-8
-         )
-    
-Runs the DEAC algorithm on data passed in `correlation_function` using $\Chi^2$ fitting using the eigenvalues of the covariance matrix
-# Arguments
-- `correlation_function::AbstractMatrix`: Input data in τ/ωₙ space, shape [Bins,τ/ωₙ] 
-- `β::Float64`: Inverse temperature
-- `input_grid::Vector{Float64}`: Evenly spaced values in τ from 0 to β, including end points
-- `out_ωs::Vector{Float64}`: Strictly increasing energies for AC output
-- `kernel_type::String`: See below for allowable kernels
-- `num_bins::Int64`: Bins to generate
-- `runs_per_bin::Int64`: Number of runs per bin for statistics
-- `output_file::Union{String,Nothing}`: Output path (JLD2 recommended), or `nothing` to return results in memory only.
-- `checkpoint_file::Union{String,Nothing}`: Path to a checkpoint file (JLD2 recommended). Pass `nothing` to disable checkpointing and autoresume.
+Continue binned correlation measurements. Rows are input bins and columns are
+input-grid points. Estimate the mean and covariance from those bins. Bootstrap
+is automatic when the number of bins is smaller than five times the input-grid
+length. The default population size is 20.
 
-# Optional Arguments
-- `find_fitness_floor::Bool = false`: Find the floor for fitness and append value to target fitnesses
-- `population_size::Int64 = 8`: DEAC population size. Must be ≥ 6
-- `base_seed::Int64 = 8675309`: Seed
-- `number_of_generations::Int64 = 100000`: Maximum number of mutation loops
-- `keep_bin_data::Bool = true`: Save binned data or not
-- `autoresume_from_checkpoint::Bool = false`: Resume from checkpoint if possible
-- `verbose::Bool = false`: Print stats per run
-- `fitness = 1.0`: single value or an array of values for χ² fitting
-
-# Optional algorithm arguments
-- `crossover_probability::Float64 = 0.9`: Starting likelihood of crossover
-- `self_adapting_crossover_probability::Float64 = 0.1`: Chance of crossover probability changing
-- `differential_weight::Float64 = 0.9`: Weight for second and third mutable indices
-- `self_adapting_differential_weight_probability::Float64 = 0.1`: Likelihood of SAD changing
-- `self_adapting_differential_weight::Float64 = 0.9`: SAD
-- `user_mutation! = nothing`: User passed function to add additional mutation to each iteration. See below for more information
-- `eigenvalue_ratio_min::Float64 = 1e-8`: Cutoff to mask out eigenvectors with eigenvalues ≈ 0.0 that may arise due to symmetries in input data
-
-Each run will use its own seed. E.g. if you run 10 bins with 100 runs per bin, you will use seeds `base_seed:base_seed+999`. 
-You may increment your base seed by 1000, use another output file name, and generate more statistics later.
-
-# Output
-SmoQyDEAC will save a dictionary to the file name passed via the `output_file` argument. The same dictionary will be returned by the function.
-
-# Checkpointing
-SmoQyDEAC will periodically save a file named according to the parameter passed in`checkpoint_file`. JLD2 format is recommended, e.g. a file with the .jld2 extension. After completing every bin this file will be saved.
-After the last bin is finished the file will be deleted. When `autoresume_from_checkpoint=true` SmoQyDEAC will attempt to resume from the checkpoint. 
-Mismatched checkpoint settings raise an `ArgumentError`.
-
-Kernel SVD keywords are available on all three entry points:
-- `svd_acceleration = true`: Compress the weighted kernel for population scoring.
-- `svd_rtol = 1e-8`: Relative singular-value cutoff. Use `0.0` to retain every thin mode up to the rank cap.
-- `svd_max_rank = typemax(Int)`: Initial cap on retained modes.
-- `svd_fallback = :never`: On a false target hit, keep the rank, expand it (`:adaptive`), switch to full scoring (`:full`), or throw (`:error`).
-- `svd_discarded_correction = true`: Include the discarded data projection as a constant in the reduced score.
-- `svd_error_bound = true`: Under `:never`, use a conservative bound to screen intermediate full-fitness checks.
+Pass `nothing` for either file path to disable that file. Kernel SVD is enabled
+by default. Pass `moments` to constrain moments of the returned spectrum.
+Returns a `Dict{String,Any}`.
 """
 function DEAC_Binned(correlation_function::AbstractMatrix,
                   β::Float64,
@@ -254,6 +125,7 @@ function DEAC_Binned(correlation_function::AbstractMatrix,
                   svd_fallback::Symbol=:never,
                   svd_discarded_correction::Bool=true,
                   svd_error_bound::Bool=true,
+                  moments=nothing,
                 )
     #
     #- `bootstrap_bins::Int = 0`: The algorithm requires more bins than τ steps. We use bootstrapping to get 5 * nτ bins by default. User may set this higher 
@@ -293,91 +165,25 @@ function DEAC_Binned(correlation_function::AbstractMatrix,
         eigenvalue_ratio_min=eigenvalue_ratio_min,
         svd=svd_options(svd_acceleration, svd_rtol, svd_max_rank, svd_fallback,
                         svd_discarded_correction, svd_error_bound),
+        moments,
 
 
     )
 end # DEAC_Binned()
 
-@doc raw"""
-    DEAC_Cov(correlation_function::AbstractVector,
-         covariance_matrix::AbstractMatrix,
-         β::Float64,
-         input_grid::Vector{Float64},
-         out_ωs::Vector{Float64},
-         kernel_type::String,
-         num_bins::Int64,
-         runs_per_bin::Int64,
-         output_file::Union{String,Nothing},
-         checkpoint_file::Union{String,Nothing};
+"""
+    DEAC_Cov(correlation_function, covariance_matrix, β, input_grid, out_ωs,
+             kernel_type, num_bins, runs_per_bin, output_file, checkpoint_file;
+             eigenvalue_ratio_min=1e-8, kwargs...)
 
-         find_fitness_floor::Bool = false,
-         population_size::Int64 = 20,
-         base_seed::Integer = 8675309,
-         number_of_generations::Int64 = 20_000,
-         keep_bin_data = true,
-         autoresume_from_checkpoint = false,
-         verbose::Bool = false,
-         fitness = 1.0,
+Continue a correlation mean with the covariance of that mean. The covariance
+must be symmetric or Hermitian, with one row and column per input-grid point.
+Fit in the covariance eigenbasis after filtering modes by
+`eigenvalue_ratio_min`. The default population size is 20.
 
-         crossover_probability::Float64 = 0.9,
-         self_adapting_crossover_probability::Float64 = 0.1,
-         differential_weight::Float64 = 0.9,
-         self_adapting_differential_weight_probability::Float64 = 0.1,
-         self_adapting_differential_weight::Float64 = 0.9,
-         user_mutation! = nothing,
-         eigenvalue_ratio_min::Float64 = 1e-8
-         )
-
-Runs the DEAC algorithm on the mean values passed in `correlation_function` using $\Chi^2$ fitting with the supplied covariance matrix. The covariance matrix is diagonalized and the fit is evaluated in its eigenbasis.
-# Arguments
-- `correlation_function::AbstractVector`: Mean input data in τ/ωₙ space
-- `covariance_matrix::AbstractMatrix`: Covariance matrix of the mean correlation-function values. This must not be the covariance of individual, unaveraged bins
-- `β::Float64`: Inverse temperature
-- `input_grid::Vector{Float64}`: Values in τ or ωₙ space corresponding to `correlation_function`
-- `out_ωs::Vector{Float64}`: Strictly increasing energies for AC output
-- `kernel_type::String`: See below for allowable kernels
-- `num_bins::Int64`: Bins to generate
-- `runs_per_bin::Int64`: Number of runs per bin for statistics
-- `output_file::Union{String,Nothing}`: Output path (JLD2 recommended), or `nothing` to return results in memory only.
-- `checkpoint_file::Union{String,Nothing}`: Path to a checkpoint file (JLD2 recommended). Pass `nothing` to disable checkpointing and autoresume.
-
-# Optional Arguments
-- `find_fitness_floor::Bool = false`: Find the floor for fitness and append that value to target fitnesses
-- `population_size::Int64 = 20`: DEAC population size. Must be ≥ 6
-- `base_seed::Int64 = 8675309`: Seed
-- `number_of_generations::Int64 = 20_000`: Maximum number of mutation loops
-- `keep_bin_data::Bool = true`: Save binned data or not
-- `autoresume_from_checkpoint::Bool = false`: Resume from checkpoint if possible
-- `verbose::Bool = false`: Print stats per run
-- `fitness = 1.0`: Single value or an array of values for χ² fitting
-
-# Optional algorithm arguments
-- `crossover_probability::Float64 = 0.9`: Starting likelihood of crossover
-- `self_adapting_crossover_probability::Float64 = 0.1`: Chance of crossover probability changing
-- `differential_weight::Float64 = 0.9`: Weight for second and third mutable indices
-- `self_adapting_differential_weight_probability::Float64 = 0.1`: Likelihood of SAD changing
-- `self_adapting_differential_weight::Float64 = 0.9`: SAD
-- `user_mutation! = nothing`: User passed function to add additional mutation to each iteration. See below for more information
-- `eigenvalue_ratio_min::Float64 = 1e-8`: Cutoff to mask out eigenvectors with eigenvalues ≈ 0.0. Eigenvalues smaller than `eigenvalue_ratio_min * maximum(eigenvalues)` are excluded
-
-Each run will use its own seed. E.g. if you run 10 bins with 100 runs per bin, you will use seeds `base_seed:base_seed+999`.
-You may increment your base seed by 1000, use another output file name, and generate more statistics later.
-
-# Output
-SmoQyDEAC will save a dictionary to the file name passed via the `output_file` argument. The same dictionary will be returned by the function.
-
-# Checkpointing
-SmoQyDEAC will periodically save a file named according to the parameter passed in `checkpoint_file`. JLD2 format is recommended, e.g. a file with the `.jld2` extension. After completing every bin this file will be saved.
-After the last bin is finished the file will be deleted. When `autoresume_from_checkpoint=true` SmoQyDEAC will attempt to resume from the checkpoint.
-Mismatched checkpoint settings raise an `ArgumentError`.
-
-Kernel SVD keywords are available on all three entry points:
-- `svd_acceleration = true`: Compress the weighted kernel for population scoring.
-- `svd_rtol = 1e-8`: Relative singular-value cutoff. Use `0.0` to retain every thin mode up to the rank cap.
-- `svd_max_rank = typemax(Int)`: Initial cap on retained modes.
-- `svd_fallback = :never`: On a false target hit, keep the rank, expand it (`:adaptive`), switch to full scoring (`:full`), or throw (`:error`).
-- `svd_discarded_correction = true`: Include the discarded data projection as a constant in the reduced score.
-- `svd_error_bound = true`: Under `:never`, use a conservative bound to screen intermediate full-fitness checks.
+Pass `nothing` for either file path to disable that file. Kernel SVD is enabled
+by default. Pass `moments` to constrain moments of the returned spectrum.
+Returns a `Dict{String,Any}`.
 """
 function DEAC_Cov(correlation_function::AbstractVector,
                   covariance_matrix::AbstractMatrix,
@@ -411,6 +217,7 @@ function DEAC_Cov(correlation_function::AbstractVector,
                   svd_fallback::Symbol=:never,
                   svd_discarded_correction::Bool=true,
                   svd_error_bound::Bool=true,
+                  moments=nothing,
                 )
     ngrid = length(correlation_function)
     length(input_grid) == ngrid || throw(DimensionMismatch(
@@ -445,6 +252,7 @@ function DEAC_Cov(correlation_function::AbstractVector,
         eigenvalue_ratio_min=eigenvalue_ratio_min,
         svd=svd_options(svd_acceleration, svd_rtol, svd_max_rank, svd_fallback,
                         svd_discarded_correction, svd_error_bound),
+        moments,
     )
 end # DEAC_Cov()
 
@@ -459,7 +267,8 @@ function run_DEAC(Greens_tuple,
                   fitness;
                   bootstrap=false,
                   eigenvalue_ratio_min=nothing,
-                  svd
+                  svd,
+                  moments=nothing
     )
 
     # Assert parameters are within allowable/realistic ranges
@@ -488,11 +297,19 @@ function run_DEAC(Greens_tuple,
     
     start_bin = 1
     fit_diagnostics = nothing
+    genome_bins = nothing
+    ω_weights = omega_weights(params.out_ωs)
+    output_scale = spectral_output_scale(params)
+    moment_data = prepare_moments(moments, params.out_ωs, ω_weights, output_scale)
     fit_config = (; svd, bootstrap, eigenvalue_ratio_min, requested_fitness=copy(fitness),
                   find_fitness_floor, mutation_type=string(typeof(user_mutation!)))
+    if moment_data !== nothing
+        moment_config = (; moment_data.orders, moment_data.targets, moment_data.errors,
+                         normalization=:half_chisquared_per_covariance_mode_and_moment)
+        fit_config = merge(fit_config, (; moments=moment_config))
+    end
     total_runs = params.runs_per_bin*params.num_bins
     seed_vec = collect(params.base_seed:params.base_seed +(total_runs -1))
-    ω_weights = omega_weights(params.out_ωs)
     nthreads = Threads.nthreads()
         
     # Utilize the correct kernel
@@ -529,6 +346,9 @@ function run_DEAC(Greens_tuple,
 
         if chk_exists
             stored_config = get(chk_dict, "fit_config", nothing)
+            stored_moments = stored_config === nothing ? nothing : get(stored_config, :moments, nothing)
+            stored_moments == get(fit_config, :moments, nothing) ||
+                throw(ArgumentError("checkpoint moment orders, targets, errors, or fit normalization do not match this run"))
             settings_match = stored_config === nothing ? !svd.enabled : stored_config == fit_config
             if settings_match && compare_checkpoint(chk_dict,params,Greens_tuple)
                 println("Checkpoint found at ",params.checkpoint_file)
@@ -540,6 +360,9 @@ function run_DEAC(Greens_tuple,
                 calculated_zeroth_moment = chk_dict["zeroth"]
                 fitness = chk_dict["fitness"]
                 fit_diagnostics = get(chk_dict, "fit_diagnostics", nothing)
+                genome_bins = get(chk_dict, "moment_genomes", nothing)
+                moment_data !== nothing && genome_bins === nothing &&
+                    throw(ArgumentError("checkpoint lacks moment fit statistics"))
             else
                 throw(ArgumentError("checkpoint parameters or SVD settings do not match this run"))
             end
@@ -551,13 +374,31 @@ function run_DEAC(Greens_tuple,
 
     # Matrices for calculating fit
     W, Kp, corr_avg_p, full_eigen = calculate_fit_matrices(Greens_tuple,K,use_SIMD,bootstrap,params,eigenvalue_ratio_min)
-    model_type = promote_type(Float64, eltype(Kp), eltype(corr_avg_p))
+    ng = length(W)
+    moment_fit = moment_data === nothing ? nothing : normalize_moment_fit(moment_data, ng)
+    # Existing weights already include 1/(2ng). Rescale before whitening so
+    # the SVD residual, truncation bound, and full score share the same units.
+    correlation_weights = moment_fit === nothing ? W : (2 * ng * moment_fit.normalization) .* W
     preprocessing_seconds = @elapsed begin
-        B, y = whiten_fitness(Kp, corr_avg_p, W)
-        full_model = full_fitness_model(B, y)
-        initial_model = compress_fitness(B, y; enabled=svd.enabled, rtol=svd.rtol,
+        B, y = whiten_fitness(Kp, corr_avg_p, correlation_weights)
+        full_model = augment_fitness(full_fitness_model(B, y), moment_fit)
+        compressed_model = compress_fitness(B, y; enabled=svd.enabled, rtol=svd.rtol,
             max_rank=svd.max_rank, discarded_correction=svd.discarded_correction)
+        initial_model = svd.enabled ? augment_fitness(compressed_model, moment_fit) : full_model
+        adaptive_models = [initial_model]
+        if svd.fallback === :adaptive
+            while adaptive_models[end].truncated
+                rank = min(length(compressed_model.singular_values), 2 * adaptive_models[end].rank)
+                push!(adaptive_models, augment_fitness(rank_model(compressed_model, rank), moment_fit))
+            end
+        end
     end
+    floor_kernel, floor_data, floor_weights = if moment_fit === nothing
+        Kp, corr_avg_p, W
+    else
+        full_model.kernel, full_model.data, ones(length(full_model.data))
+    end
+    model_type = promote_type(Float64, eltype(floor_kernel), eltype(floor_data))
     
     
     
@@ -585,7 +426,7 @@ function run_DEAC(Greens_tuple,
                 population_new = zeros(Float64,(size(params.out_ωs,1),params.population_size))
                 norm_array = zeros(Float64,(1,params.population_size))
                 
-                model = zeros(model_type, size(Kp,1), size(population_old,2))
+                model = zeros(model_type, size(floor_kernel,1), size(population_old,2))
 
                 crossover_probability_new = zeros(Float64,params.population_size)
                 crossover_probability_old = zeros(Float64,params.population_size)
@@ -599,7 +440,7 @@ function run_DEAC(Greens_tuple,
 
                 fitness_new = zeros(Float64,params.population_size)
                 fitness_old = zeros(Float64,params.population_size)
-                initial_fit!(population_old,fitness_old,model,corr_avg_p,Kp,W,params,use_SIMD,normalize,normK,target_zeroth,norm_array)
+                initial_fit!(population_old,fitness_old,model,floor_data,floor_kernel,floor_weights,params,use_SIMD,normalize,normK,target_zeroth,norm_array)
             
                 
                 # FFF tracker variables
@@ -626,10 +467,10 @@ function run_DEAC(Greens_tuple,
                     propose_populations!(population_new,population_old,mutate_indices,differential_weights_new,mutant_indices,params,normalize,normK,target_zeroth,norm_array,use_SIMD)
                     
                     # get new fitness
-                    GEMM!(model,Kp,population_new,use_SIMD)
+                    GEMM!(model,floor_kernel,population_new,use_SIMD)
                     
                     # fitness_new =  
-                    Χ²!(fitness_new,corr_avg_p,model,W) #./ size(params.input_grid,1)
+                    Χ²!(fitness_new,floor_data,model,floor_weights)
                     
                     # if improved do updates
                     update_populations!(fitness_old,crossover_probability_old,differential_weights_old,population_old,fitness_new,crossover_probability_new,differential_weights_new,population_new)
@@ -680,6 +521,10 @@ function run_DEAC(Greens_tuple,
     end
     
     run_data = zeros(Float64,(size(params.out_ωs,1),params.num_bins,size(fitness,1)))
+    if moment_fit !== nothing && genome_bins === nothing
+        genome_bins = similar(bin_data)
+        fill!(genome_bins, 0)
+    end
     weight_data = zeros(Float64,(params.num_bins,size(fitness,1)))
     if fit_diagnostics === nothing
         fit_diagnostics = (; successes=zeros(Int, length(fitness)),
@@ -724,8 +569,9 @@ function run_DEAC(Greens_tuple,
             using_full_model = !svd.enabled
             rank_expansions = 0
             switched_to_full = false
-            model = zeros(active_model.rank, params.population_size)
-            full_predictions = svd.enabled ? zeros(full_model.rank, params.population_size) : nothing
+            predictions = [zeros(size(candidate.kernel, 1), params.population_size) for candidate in adaptive_models]
+            model = first(predictions)
+            full_predictions = svd.enabled ? zeros(size(full_model.kernel, 1), params.population_size) : nothing
             full_scores = similar(tmp_fit_data, params.population_size)
             best_genome = zeros(size(population_old, 1))
             verified_fit = Inf
@@ -781,14 +627,14 @@ function run_DEAC(Greens_tuple,
                             error("SVD target failed full-fitness verification at rank $(active_model.rank)")
                         elseif svd.fallback === :full
                             active_model = full_model
+                            model = full_predictions
                             using_full_model = true
                             switched_to_full = true
                         else
-                            rank = min(length(active_model.singular_values), 2 * active_model.rank)
-                            active_model = rank_model(active_model, rank)
                             rank_expansions += 1
+                            active_model = adaptive_models[rank_expansions + 1]
+                            model = predictions[rank_expansions + 1]
                         end
-                        model = zeros(active_model.rank, params.population_size)
                         score_population!(fitness_old, model, active_model, population_old)
                     end
                 end
@@ -850,14 +696,21 @@ function run_DEAC(Greens_tuple,
                 seed_vec[1+thd-start_thread] = 0
 
                 if verbose
-                    println(@sprintf("  Bin %3u | Run %4u | Fitness %8.6f | Generations %u",curbin,thisrun,tmp_fit_data[end],numgen))
+                    @printf("  Bin %3u | Run %4u | Fitness %8.6f | Generations %u",curbin,thisrun,tmp_fit_data[end],numgen)
+                    if moment_fit !== nothing
+                        genome = view(tmp_run_data, :, size(tmp_run_data, 2))
+                        corr = sum(abs2, B * genome - y)
+                        penalty = sum(abs2, moment_fit.kernel * genome - moment_fit.data)
+                        @printf(" | Corr. %8.6f | Moments %8.6f", corr, penalty)
+                    end
+                    println()
                 end
                 
                 # Calculate bin data if enough to finish a bin, then checkpoint
                 if finished_runs % params.runs_per_bin == 0
                     
                     bin_results!(bin_data,calculated_zeroth_moment,run_data,weight_data,curbin,ω_weights,Greens_tuple,fitness,seed_vec,generations,params;
-                                 fit_config, fit_diagnostics)
+                                 fit_config, fit_diagnostics, output_scale, genome_bins)
 
                 end # bin completing
             end # lock(thread_lock)
@@ -937,6 +790,10 @@ function run_DEAC(Greens_tuple,
     if keep_bin_data
         bin_dict["bin_data"] = bin_data
         bin_dict["bin_zeroth_moment"] = calculated_zeroth_moment
+    end
+    if moment_fit !== nothing
+        final_moment_diagnostics!(bin_dict, moment_data, moment_fit, B, y, genome_bins, bin_data, data)
+        verbose && print_moment_summary(bin_dict)
     end
     validate_checkpoint_path(params.output_file, params.checkpoint_file)
     if params.output_file !== nothing

@@ -160,3 +160,4 @@ end
 end
 
 include("svd_tests.jl")
+include("moment_tests.jl")

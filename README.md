@@ -13,8 +13,13 @@ This work was supported by the U.S. Department of Energy, Office of Science, Off
 
 ## Documentation
 
-- [`STABLE`](https://SmoQySuite.github.io/SmoQyDEAC.jl/stable/): Documentation associated with most recent stable commit to the main branch.
+- [Stable documentation](https://SmoQySuite.github.io/SmoQyDEAC.jl/stable/) for the latest published version.
+- [API reference in this checkout](docs/src/index.md#api) for `DEAC_Binned`, `DEAC_Cov`, and `DEAC_Std`.
 <!-- - [`DEV`](https://SmoQySuite.github.io/SmoQyDEAC.jl/dev/): Documentation associated with most recent commit to the main branch. -->
+
+## Optional spectral moments
+
+Pass `moments=[(order=1, value=-0.5, error=0.02)]` to `DEAC_Binned`, `DEAC_Cov`, or `DEAC_Std` to add a soft constraint on the returned spectrum. Smaller measurement errors give moments more influence. The fit assumes independent Gaussian errors for the moments and independence from the correlation measurements. See the [spectral moments example and diagnostics](docs/src/index.md#spectral-moment-constraints).
 
 ## Notable Package Dependencies
 

@@ -12,6 +12,7 @@ using Chairmarks
 
 include("DEAC/types.jl")
 include("DEAC/svd.jl")
+include("DEAC/moments.jl")
 include("DEAC/deac.jl")
 include("DEAC/jackknife.jl")
 include("DEAC/kernels.jl")

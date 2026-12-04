@@ -33,7 +33,7 @@ end # delete_checkpoint()
 
 # Save a checkpoint file
 function save_checkpoint(bin_data, generations, bin_num, params::DEACParameters,G_tuple,zeroth_momentum::AbstractArray,fitness,seed_vec;
-                         fit_config=nothing, fit_diagnostics=nothing)
+                         fit_config=nothing, fit_diagnostics=nothing, genome_bins=nothing)
     file = params.checkpoint_file
     file === nothing && return nothing
     seeds = filter(x->x≠0,seed_vec)
@@ -50,6 +50,9 @@ function save_checkpoint(bin_data, generations, bin_num, params::DEACParameters,
     if fit_config !== nothing
         chk_data["fit_config"] = fit_config
         chk_data["fit_diagnostics"] = fit_diagnostics
+    end
+    if genome_bins !== nothing
+        chk_data["moment_genomes"] = genome_bins
     end
     FileIO.save(file,chk_data)
 end # save_checkpoint()

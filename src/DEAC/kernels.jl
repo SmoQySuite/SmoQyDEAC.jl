@@ -112,6 +112,15 @@ function generate_K(params::DEACParameters)
     return K
 end # generate_K()
 
+# Legacy genome-to-output convention. Keep the factor shared by binning and
+# moment preprocessing, including the zero at ω = 0 for these bosonic kernels.
+function spectral_output_scale(params)
+    if occursin("bosonic", params.kernel_type) && params.kernel_type != "time_bosonic_symmetric_w"
+        return @. 0.5 * (1 - exp(-params.β * params.out_ωs))
+    end
+    return nothing
+end
+
 # calculate Bose factor * ω, 
 function n_b(params::DEACParameters)
     close = 1.0e-6
