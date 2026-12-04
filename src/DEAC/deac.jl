@@ -8,7 +8,7 @@
          num_bins::Int64,
          runs_per_bin::Int64,
          output_file::String,
-         checkpoint_file::String;
+         checkpoint_file::Union{String,Nothing};
 
          find_fitness_floor::Bool=true
          population_size::Int64=8,
@@ -38,7 +38,7 @@ Runs the DEAC algorithm on data passed in `correlation_function` using $\Chi^2$ 
 - `num_bins::Int64`: Bins to generate
 - `runs_per_bin::Int64`: Number of runs per bin for statistics
 - `output_file::String`: File to store output dictionary. jld2 format recommended
-- `checkpoint_file::String`: File to store checkpoint data. jld2 format recommended
+- `checkpoint_file::Union{String,Nothing}`: Path to a checkpoint file (JLD2 recommended). Pass `nothing` to disable checkpointing and autoresume.
 
 # Optional Arguments
 - `find_fitness_floor::Bool = false`: Find a reasonable floor for fitness and append that value to target fitnesses.
@@ -78,7 +78,7 @@ function DEAC_Std(correlation_function::AbstractVector,
                   num_bins::Int64,
                   runs_per_bin::Int64,
                   output_file::String,
-                  checkpoint_file::String;
+                  checkpoint_file::Union{String,Nothing};
 
                   population_size::Int64=8,
                   base_seed::Integer=8675309,
@@ -95,7 +95,12 @@ function DEAC_Std(correlation_function::AbstractVector,
                   verbose::Bool=false,
                   user_mutation! =nothing
                 )
-    #
+    ngrid = length(input_grid)
+    length(correlation_function) == ngrid || throw(DimensionMismatch(
+        "correlation_function and input_grid must have the same length"))
+    length(correlation_function_error) == ngrid || throw(DimensionMismatch(
+        "correlation_function_error and input_grid must have the same length"))
+
     println("\n*** It is highly recommended to use binned data and the covariant matrix method instead (DEAC_Binned) if possible ***\n")
 
     if isa(fitness,Number)
@@ -131,7 +136,7 @@ end # DEAC_Std
          num_bins::Int64,
          runs_per_bin::Int64,
          output_file::String,
-         checkpoint_file::String;
+         checkpoint_file::Union{String,Nothing};
 
          find_fitness_floor::Bool = false,
          population_size::Int64 = 8,
@@ -161,7 +166,7 @@ Runs the DEAC algorithm on data passed in `correlation_function` using $\Chi^2$ 
 - `num_bins::Int64`: Bins to generate
 - `runs_per_bin::Int64`: Number of runs per bin for statistics
 - `output_file::String`: File to store output dictionary. jld2 format recommended
-- `checkpoint_file::String`: File to store checkpoint data. jld2 format recommended
+- `checkpoint_file::Union{String,Nothing}`: Path to a checkpoint file (JLD2 recommended). Pass `nothing` to disable checkpointing and autoresume.
 
 # Optional Arguments
 - `find_fitness_floor::Bool = false`: Find the floor for fitness and append value to target fitnesses
@@ -201,7 +206,7 @@ function DEAC_Binned(correlation_function::AbstractMatrix,
                   num_bins::Int64,
                   runs_per_bin::Int64,
                   output_file::String,
-                  checkpoint_file::String;
+                  checkpoint_file::Union{String,Nothing};
 
                   population_size::Int64=20,
                   base_seed::Integer=8675309,
@@ -271,7 +276,7 @@ end # DEAC_Binned()
          num_bins::Int64,
          runs_per_bin::Int64,
          output_file::String,
-         checkpoint_file::String;
+         checkpoint_file::Union{String,Nothing};
 
          find_fitness_floor::Bool = false,
          population_size::Int64 = 20,
@@ -302,7 +307,7 @@ Runs the DEAC algorithm on the mean values passed in `correlation_function` usin
 - `num_bins::Int64`: Bins to generate
 - `runs_per_bin::Int64`: Number of runs per bin for statistics
 - `output_file::String`: File to store output dictionary. jld2 format recommended
-- `checkpoint_file::String`: File to store checkpoint data. jld2 format recommended
+- `checkpoint_file::Union{String,Nothing}`: Path to a checkpoint file (JLD2 recommended). Pass `nothing` to disable checkpointing and autoresume.
 
 # Optional Arguments
 - `find_fitness_floor::Bool = false`: Find the floor for fitness and append that value to target fitnesses
@@ -343,7 +348,7 @@ function DEAC_Cov(correlation_function::AbstractVector,
                   num_bins::Int64,
                   runs_per_bin::Int64,
                   output_file::String,
-                  checkpoint_file::String;
+                  checkpoint_file::Union{String,Nothing};
 
                   population_size::Int64=20,
                   base_seed::Integer=8675309,
@@ -422,6 +427,7 @@ function run_DEAC(Greens_tuple,
     @assert minimum(fitness) > 0.0 || find_fitness_floor
     @assert params.number_of_generations >= 1
     @assert params.base_seed >= 1
+    validate_checkpoint_path(params.output_file, params.checkpoint_file)
 
     
     # Declare variables, set defaults, pre-calculations
@@ -466,7 +472,7 @@ function run_DEAC(Greens_tuple,
     end
     
     # Load from checkpoint if applicable
-    if autoresume_from_checkpoint
+    if autoresume_from_checkpoint && params.checkpoint_file !== nothing
         chk_exists, chk_dict = find_checkpoint(params)
 
         if chk_exists
@@ -492,6 +498,7 @@ function run_DEAC(Greens_tuple,
 
     # Matrices for calculating fit
     W, Kp, corr_avg_p, full_eigen = calculate_fit_matrices(Greens_tuple,K,use_SIMD,bootstrap,params,eigenvalue_ratio_min)
+    model_type = promote_type(Float64, eltype(Kp), eltype(corr_avg_p))
     
     
     
@@ -519,7 +526,7 @@ function run_DEAC(Greens_tuple,
                 population_new = zeros(Float64,(size(params.out_ωs,1),params.population_size))
                 norm_array = zeros(Float64,(1,params.population_size))
                 
-                model = zeros(eltype(Greens_tuple[1]),(size(Kp,1),size(population_old,2)))
+                model = zeros(model_type, size(Kp,1), size(population_old,2))
 
                 crossover_probability_new = zeros(Float64,params.population_size)
                 crossover_probability_old = zeros(Float64,params.population_size)
@@ -572,15 +579,15 @@ function run_DEAC(Greens_tuple,
                     if (gen % fit_check_frequency) == 0
                         
                         last2Fitness = lastFitness
-                        lastFitness = minimum(fitness_new)
+                        lastFitness = minimum(fitness_old)
                         lastDelta = Delta
-                        Delta = (last2Fitness-lastFitness)/lastFitness
-                        fitness_floor[thd] = lastFitness
+                        Delta = (last2Fitness-lastFitness)/max(lastFitness, eps(Float64))
                         if (Delta < fit_check_difference) && (lastDelta < fit_check_difference)
                             break
                         end
                     end # if fit_check_frequency
                 end # generations
+                fitness_floor[thd] = minimum(fitness_old)
             end #threads
         end  # Δt   
         # Calculate ideal Fitness, print 
@@ -650,7 +657,7 @@ function run_DEAC(Greens_tuple,
             population_new = zeros(Float64,(size(params.out_ωs,1),params.population_size))
             norm_array = zeros(Float64,(1,params.population_size))
             
-            model = zeros(eltype(Greens_tuple[1]),(size(Kp,1),size(population_old,2)))
+            model = zeros(model_type, size(Kp,1), size(population_old,2))
             mutate_indices = Array{Float64}(undef,(size(params.out_ωs,1),params.population_size))
             fitness_new = zeros(Float64,params.population_size)
             fitness_old = zeros(Float64,params.population_size)
@@ -664,12 +671,18 @@ function run_DEAC(Greens_tuple,
             mutate_indices_rnd = zeros(Float64, (size(params.out_ωs,1),params.population_size))
             mutant_indices = zeros(Int64,(3,params.population_size))
             
-            # Loop over generations until number_of_generations or fitness is achieved
-            for gen in 1:params.number_of_generations
-                
-
-                # If fitness achieved, exit loop
-                if (minimum(fitness_old) <= fitness[end]) break; end
+            # Record the initial population at generation 0 and score each update once.
+            for gen in 0:params.number_of_generations
+                numgen = gen
+                best_fit, best_idx = findmin(fitness_old)
+                while current_fit_idx <= length(fitness) &&
+                      (best_fit <= fitness[current_fit_idx] || gen == params.number_of_generations)
+                    tmp_fit_data[current_fit_idx] = best_fit
+                    tmp_run_data[:,current_fit_idx] = population_old[:,best_idx]
+                    tmp_generations[current_fit_idx] = gen
+                    current_fit_idx += 1
+                end
+                current_fit_idx > length(fitness) && break
                     
                 # Modify DEAC parameters stochastically
                 update_weights!(crossover_probability_new,differential_weights_new,crossover_probability_old,differential_weights_old,rng,params)
@@ -706,27 +719,7 @@ function run_DEAC(Greens_tuple,
                     end
                 end
                 
-                # Populate any values in fitness array which are met
-                while (minimum(fitness_old) < fitness[current_fit_idx] )
-                    tmp_fit_data[current_fit_idx], fit_idx = findmin(fitness_old)
-                    tmp_run_data[:,current_fit_idx] = population_old[:,fit_idx]
-                    tmp_generations[current_fit_idx] = numgen
-                    current_fit_idx += 1
-                    if current_fit_idx > size(fitness,1); break; end
-                end
-            
-                numgen = numgen + 1
             end # generations
-            
-            if numgen ≥ params.number_of_generations
-                fit_data, fit_idx = findmin(fitness_old)
-                cur_best_pop = population_old[:,fit_idx]
-                for current_fit ∈ current_fit_idx:size(tmp_fit_data,1)
-                    tmp_fit_data[current_fit] = fit_data
-                    tmp_run_data[:,current_fit] = cur_best_pop
-                    tmp_generations[current_fit] = params.number_of_generations
-                end
-            end
             # lock to prevent race conditions
             lock(thread_lock) do 
                 
@@ -736,8 +729,10 @@ function run_DEAC(Greens_tuple,
                 finished_runs += 1
                 
                 for fit_idx ∈ 1:size(fitness,1)
-                    run_data[:,curbin,fit_idx] += tmp_run_data[:,fit_idx] ./ (tmp_fit_data[fit_idx])
-                    weight_data[curbin,fit_idx] += 1.0 / (tmp_fit_data[fit_idx])
+                    # Bound the inverse weight for exact fits.
+                    weight = inv(max(tmp_fit_data[fit_idx], eps(Float64)))
+                    run_data[:,curbin,fit_idx] += tmp_run_data[:,fit_idx] .* weight
+                    weight_data[curbin,fit_idx] += weight
                     generations[curbin,fit_idx] += tmp_generations[fit_idx] 
                 end
             
@@ -766,24 +761,27 @@ function run_DEAC(Greens_tuple,
     t_per_bin = Δt/(params.num_bins + 1 - start_bin)
 
     # Merge data
-    zero_tmp = mean(calculated_zeroth_moment,dims=2)[:,1,:]
-    gen_per_run = sum(generations ./ params.runs_per_bin)[1]/params.num_bins
-    zero_avg, zero_err = jackknife(zero_tmp)
-    differential = 100.0*abs(1.0-zero_avg[1])
+    gen_per_run = sum(@view generations[:,end]) / total_runs
+    zero_avg = zeros(Float64, length(fitness))
+    zero_err = similar(zero_avg)
     data = zeros(Float64,(size(params.out_ωs,1),size(fitness,1)))
     err = zeros(Float64,(size(params.out_ωs,1),size(fitness,1)))
     
     for fit_idx ∈ 1:size(fitness,1)
         data[:,fit_idx], err[:,fit_idx] = jackknife(bin_data[:,:,fit_idx])
+        moment_avg, moment_err = jackknife(@view calculated_zeroth_moment[:,:,fit_idx])
+        zero_avg[fit_idx] = only(moment_avg)
+        zero_err[fit_idx] = only(moment_err)
     end
     
     # Print statistics
-    println("\nSaving data to ",params.output_file," and deleting checkpoint file\n")
+    println("\nSaving data to ",params.output_file,"\n")
     
     println("Run Statistics")
     if occursin("fermionic",params.kernel_type)
+        differential = 100.0 * abs(1.0 - zero_avg[end])
         println(@sprintf(" Expected 0th moment:   1.00") )
-        println(@sprintf(" DEAC 0th moment:       %01.3f",zero_avg[1]))
+        println(@sprintf(" DEAC 0th moment:       %01.3f",zero_avg[end]))
         println(@sprintf(" 0th moment difference: %01.3f%%",differential))
     end
     println(@sprintf(" Mean generations/run:  %01.3f",gen_per_run))
@@ -792,33 +790,22 @@ function run_DEAC(Greens_tuple,
     println(@sprintf(" Run time per genome:   %01.3fs\n",t_per_run*nthreads))
     
     # Create data dictionaries, save to file, and return via function call
+    bin_dict = Dict{String,Any}(
+        "A" => data,
+        "σ" => err,
+        "ωs" => params.out_ωs,
+        "zeroth_moment" => zero_avg,
+        "zeroth_moment_σ" => zero_err,
+        "avg_generations" => gen_per_run,
+        "fitness" => fitness,
+        "runtime" => Δt,
+        "full_eigenvalues" => full_eigen,
+    )
     if keep_bin_data
-        bin_dict = Dict{String,Any}(
-            "A" => data,
-            "σ" => err,
-            "ωs" => params.out_ωs,
-            "zeroth_moment" => zero_avg[1],
-            "zeroth_moment_σ" => zero_err[1],
-            "avg_generations" => gen_per_run,
-            "bin_data" => bin_data,
-            "bin_zeroth_moment" => calculated_zeroth_moment,
-            "fitness" =>  fitness,
-            "runtime" => Δt,
-            "full_eigenvalues" => full_eigen
-        )
-    else
-        bin_dict = Dict{String,Any}(
-            "A" => data,
-            "σ" => err,
-            "zeroth_moment" => zero_avg[1],
-            "zeroth_moment_σ" => zero_err[1],
-            "avg_generations" => gen_per_run,
-            "ωs" => params.out_ωs,
-            "fitness" =>  fitness,
-            "runtime" => Δt,
-            "full_eigenvalues" => full_eigen
-        )
+        bin_dict["bin_data"] = bin_data
+        bin_dict["bin_zeroth_moment"] = calculated_zeroth_moment
     end
+    validate_checkpoint_path(params.output_file, params.checkpoint_file)
     FileIO.save(params.output_file,bin_dict)
     delete_checkpoint(params)
     return bin_dict

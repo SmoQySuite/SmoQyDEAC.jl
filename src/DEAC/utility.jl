@@ -1,29 +1,14 @@
 
 
 
-function Χ²!(Χ::AbstractVector{T},observed::AbstractVector{T},calculated::AbstractMatrix{T},W::AbstractVector{T}) where {T<:Real}
-    # Χ = zeros(T,(size(calculated,2),))
-    Χ .= 0.0
-    for pop in 1:size(calculated,2)
-        for τ in 1:size(calculated,1)
-            @inbounds Χ[pop] += (observed[τ] - calculated[τ,pop])^2 * W[τ]
+function Χ²!(Χ,observed,calculated,W)
+    fill!(Χ, 0)
+    for pop in axes(calculated,2)
+        for τ in axes(calculated,1)
+            @inbounds Χ[pop] += abs2(observed[τ] - calculated[τ,pop]) * W[τ]
         end
-        
     end
-    
-end # χ²
-
-# χ² fit for complex correlation functions
-function Χ²!(Χ::AbstractVector{T},observed::AbstractVector{U},calculated::AbstractMatrix{U},W::AbstractVector{T}) where {T<:Real, U<:Complex}
-    Χ .= 0.0
-    for pop in 1:size(calculated,2)
-        for τ in 1:size(calculated,1)
-            @inbounds Χ[pop] += normsq.(observed[τ] - calculated[τ,pop]) * W[τ]
-        end
-        
-    end
-    
-end # χ²
+end
 
 
 
@@ -81,7 +66,7 @@ end
 
 # GEMM wrapper to select appropriate method
 function GEMM!(C,A,B,use_SIMD)
-    if use_SIMD && eltype(C) <: Real
+    if use_SIMD && eltype(C) === Float64 && eltype(A) === Float64 && eltype(B) === Float64
         gemmSIMD!(C,A,B)
     else
         mul!(C,A,B)
@@ -102,7 +87,7 @@ function bin_results!(bin_data,calculated_zeroth_moment,run_data,weight_data,cur
         end
     end    
     
-    if curbin != params.num_bins
+    if params.checkpoint_file !== nothing && curbin != params.num_bins
         save_checkpoint(bin_data,generations,curbin,params,Greens_tuple,calculated_zeroth_moment,fitness,seed_vec)
     end
     
@@ -111,49 +96,25 @@ function bin_results!(bin_data,calculated_zeroth_moment,run_data,weight_data,cur
 end
 
 # Calculate matrices used to go from ω to τ space and χ² fit
-function calculate_fit_matrices(Greens_tuple,K,use_SIMD,bootstrap,params,eigenvalue_ratio_min)
-    if Greens_tuple[2] == nothing
-        # Estimate the covariance from binned correlation-function samples.
-              
-        corr_avg = Statistics.mean(Greens_tuple[1],dims=1)
-        mask = get_covariance_mask(params)
-
-        
-        # Find eigenbasis for covariance matrix 
-        cov_matrix = Statistics.cov(Greens_tuple[1],dims=1,corrected=true)
-        F = eigen(cov_matrix)
-        max_eig = maximum(F.values)
-
-        # catch near-zero eigenvalues not found using get_covariance_mask
-        mask = mask .&& (F.values .> max_eig * eigenvalue_ratio_min)
-        
-        U = F.vectors[:,mask]
-        corr_avg_p = Array{eltype(corr_avg)}(undef,size(corr_avg[:,mask]))
-        
-        # Rotate correlation functions
-        GEMM!(corr_avg_p,corr_avg,U,use_SIMD)
-        corr_avg_p = corr_avg_p[1,:]
-        
-        Kp = similar(K[mask,:])
-        GEMM!(Kp,transpose(U),K,use_SIMD)
-        
-        Nsteps = size(corr_avg_p)
-        Nbins =  (bootstrap) ? 1.0 : size(Greens_tuple[1],1)
-        
-        W = 0.5 .* Nbins ./ abs.(F.values[mask] .* Nsteps)
-        full_eigen = F.values
-
-    elseif Greens_tuple[2] isa AbstractMatrix
-        # The covariance of the supplied mean correlation function was provided.
-        corr_avg = Greens_tuple[1]
-        cov_matrix = Greens_tuple[2]
-        mask = get_covariance_mask(params)
+function calculate_fit_matrices(Greens_tuple,K,_use_SIMD,bootstrap,_params,eigenvalue_ratio_min)
+    observations, uncertainty = Greens_tuple
+    if uncertainty === nothing || uncertainty isa AbstractMatrix
+        if uncertainty === nothing
+            corr_avg = vec(Statistics.mean(observations, dims=1))
+            cov_matrix = Statistics.cov(observations, dims=1, corrected=true)
+            # Bootstrap samples are already estimates of the mean.
+            mean_covariance_scale = bootstrap ? 1 : size(observations, 1)
+        else
+            corr_avg = observations
+            cov_matrix = uncertainty
+            mean_covariance_scale = 1
+        end
 
         F = eigen(Hermitian(cov_matrix))
         max_eig = maximum(F.values)
         max_eig > zero(max_eig) || throw(ArgumentError(
             "covariance_matrix must have at least one positive eigenvalue"))
-        mask = mask .&& (F.values .> max_eig * eigenvalue_ratio_min)
+        mask = F.values .> max_eig * eigenvalue_ratio_min
         any(mask) || throw(ArgumentError(
             "eigenvalue_ratio_min excludes every covariance eigenvector"))
 
@@ -162,44 +123,16 @@ function calculate_fit_matrices(Greens_tuple,K,use_SIMD,bootstrap,params,eigenva
         Kp = adjoint(U) * K
 
         Nsteps = length(corr_avg_p)
-        W = 0.5 ./ abs.(F.values[mask] .* Nsteps)
+        W = (0.5 * mean_covariance_scale) ./ (F.values[mask] .* Nsteps)
         full_eigen = F.values
     else
         # Diagonal error method
-        Nsteps = size(Greens_tuple[1],1)
-        W = 0.5 ./ real.(Greens_tuple[2] .* conj.(Greens_tuple[2]) .* Nsteps)
+        Nsteps = length(observations)
+        W = 0.5 ./ (abs2.(uncertainty) .* Nsteps)
         Kp = K
-        corr_avg_p = Greens_tuple[1]
+        corr_avg_p = observations
         full_eigen = nothing
     end
     return W, Kp, corr_avg_p, full_eigen
-
-end
-
-function normsq(val)
-    return @. val * conj(val)
-end
-
-# eliminate ≈0.0 eigenvalues from diagonalized covariance matrix which arise due to symmetries
-function get_covariance_mask(params)
-    grid = params.input_grid
-    mask = Array{Bool}(undef,size(grid,1))
-    mask .= true
-
-    # Fermions G(τ)+G(0) = 1.0
-    if params.kernel_type == "time_fermionic"
-        if findfirst(==(params.β),params.input_grid) != nothing
-            mask = .!(params.input_grid .≈ 0.0)
-        end
-    # Bosons G(τ) = G(β-τ)
-    elseif params.kernel_type == "time_bosonic_symmetric"
-        β2 = params.β / 2.0
-        for (τi,τ) in enumerate(params.input_grid)
-            if τ < β2
-                mask[τi] = !(findfirst(≈(τ),params.input_grid) != nothing)
-            end
-        end
-    end
-    return mask
 
 end
